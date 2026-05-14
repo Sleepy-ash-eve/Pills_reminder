@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <meta name="theme-color" content="#7c4dff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Pills">
+    <title>Pills Reminder</title>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --primary: #7c4dff;
+            --bg: #f5f5f5;
+            --card: #ffffff;
+            --text: #212121;
+            --muted: #757575;
+            --danger: #f44336;
+            --success: #4caf50;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            padding-bottom: 88px;
+        }
+
+        header {
+            background: var(--primary);
+            color: white;
+            padding: 20px 16px 14px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+
+        header h1 { font-size: 22px; font-weight: 700; }
+        header p { font-size: 13px; opacity: 0.85; margin-top: 3px; }
+
+        .container { max-width: 480px; margin: 0 auto; padding: 16px; }
+
+        .section-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin: 20px 0 8px;
+        }
+
+        .pill-card {
+            background: var(--card);
+            border-radius: 14px;
+            padding: 14px 16px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+            transition: opacity 0.25s;
+        }
+
+        .pill-card.taken { opacity: 0.45; }
+
+        .pill-icon {
+            width: 46px; height: 46px;
+            border-radius: 50%;
+            background: #ede7f6;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 24px;
+            flex-shrink: 0;
+        }
+
+        .pill-info { flex: 1; min-width: 0; }
+
+        .pill-name {
+            font-size: 16px; font-weight: 600;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
+        .pill-meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+
+        .pill-time { font-size: 14px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+
+        .pill-actions { display: flex; gap: 8px; }
+
+        .btn-check {
+            width: 38px; height: 38px;
+            border-radius: 50%;
+            border: 2.5px solid var(--primary);
+            background: transparent;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px; font-weight: 700; color: var(--primary);
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+
+        .btn-check.checked { background: var(--success); border-color: var(--success); color: white; }
+
+        .btn-delete {
+            width: 38px; height: 38px;
+            border-radius: 50%;
+            border: none;
+            background: #ffebee;
+            color: var(--danger);
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px;
+            flex-shrink: 0;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 64px 16px;
+            color: var(--muted);
+        }
+
+        .empty .icon { font-size: 60px; margin-bottom: 14px; }
+        .empty p { font-size: 16px; line-height: 1.5; }
+
+        .fab {
+            position: fixed;
+            bottom: 28px; right: 24px;
+            width: 58px; height: 58px;
+            border-radius: 50%;
+            background: var(--primary);
+            color: white;
+            border: none;
+            font-size: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(124,77,255,0.45);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 100;
+            transition: transform 0.15s;
+        }
+
+        .fab:active { transform: scale(0.9); }
+
+        /* Modal */
+        .overlay {
+            display: none;
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.45);
+            z-index: 200;
+            align-items: flex-end;
+            justify-content: center;
+        }
+
+        .overlay.open { display: flex; }
+
+        .modal {
+            background: white;
+            border-radius: 20px 20px 0 0;
+            padding: 24px 20px 44px;
+            width: 100%;
+            max-width: 480px;
+            animation: slideUp 0.22s ease;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+
+        .modal h2 { font-size: 19px; font-weight: 700; margin-bottom: 20px; }
+
+        .field { margin-bottom: 16px; }
+
+        .field label {
+            display: block;
+            font-size: 12px; font-weight: 700;
+            color: var(--muted);
+            text-transform: uppercase; letter-spacing: 0.5px;
+            margin-bottom: 7px;
+        }
+
+        .field input {
+            width: 100%;
+            padding: 13px 14px;
+            border: 1.5px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .field input:focus { border-color: var(--primary); }
+
+        .btn-add {
+            width: 100%;
+            padding: 15px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px; font-weight: 700;
+            cursor: pointer;
+            margin-top: 6px;
+        }
+
+        .btn-cancel {
+            width: 100%;
+            padding: 12px;
+            background: transparent;
+            color: var(--muted);
+            border: none;
+            font-size: 15px;
+            cursor: pointer;
+            margin-top: 4px;
+        }
+
+        .notif-bar {
+            background: #fff8e1;
+            border-left: 4px solid #ffa000;
+            border-radius: 10px;
+            padding: 12px 14px;
+            font-size: 14px;
+            margin-bottom: 12px;
+            display: flex; align-items: center; gap: 10px;
+        }
+
+        .notif-bar button {
+            margin-left: auto;
+            padding: 6px 13px;
+            background: #ffa000;
+            color: white;
+            border: none;
+            border-radius: 7px;
+            font-size: 13px; font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>💊 Pills Reminder</h1>
+        <p id="hdr-date"></p>
+    </header>
+
+    <div class="container">
+        <div id="notif-bar" class="notif-bar" style="display:none">
+            <span>Enable notifications for reminders</span>
+            <button onclick="askNotif()">Enable</button>
+        </div>
+        <div id="list"></div>
+    </div>
+
+    <button class="fab" onclick="openModal()">+</button>
+
+    <div class="overlay" id="overlay" onclick="overlayClick(event)">
+        <div class="modal">
+            <h2>Add Pill</h2>
+            <div class="field">
+                <label>Pill Name *</label>
+                <input id="f-name" type="text" placeholder="e.g. Aspirin" autocomplete="off">
+            </div>
+            <div class="field">
+                <label>Dosage (optional)</label>
+                <input id="f-dosage" type="text" placeholder="e.g. 500mg">
+            </div>
+            <div class="field">
+                <label>Time *</label>
+                <input id="f-time" type="time">
+            </div>
+            <button class="btn-add" onclick="addPill()">Add Pill</button>
+            <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+        </div>
+    </div>
+
+    <script>
+        // -- storage helpers --
+        function todayKey() { return new Date().toISOString().slice(0, 10); }
+        function loadPills() { return JSON.parse(localStorage.getItem('pills') || '[]'); }
+        function loadTaken() { return JSON.parse(localStorage.getItem('taken_' + todayKey()) || '{}'); }
+        function savePills(p) { localStorage.setItem('pills', JSON.stringify(p)); }
+        function saveTaken(t) { localStorage.setItem('taken_' + todayKey(), JSON.stringify(t)); }
+
+        let pills = loadPills();
+        let taken = loadTaken();
+
+        // -- render --
+        function render() {
+            const el = document.getElementById('list');
+            if (!pills.length) {
+                el.innerHTML = `<div class="empty"><div class="icon">💊</div><p>No pills yet.<br>Tap + to add your first reminder.</p></div>`;
+                return;
+            }
+            const sorted = [...pills].sort((a, b) => a.time.localeCompare(b.time));
+            let html = '', lastPeriod = '';
+            sorted.forEach(p => {
+                const period = timePeriod(p.time);
+                if (period !== lastPeriod) { html += `<div class="section-label">${period}</div>`; lastPeriod = period; }
+                const t = taken[p.id];
+                html += `
+                <div class="pill-card ${t ? 'taken' : ''}">
+                    <div class="pill-icon">💊</div>
+                    <div class="pill-info">
+                        <div class="pill-name">${esc(p.name)}</div>
+                        <div class="pill-meta">${p.dosage ? esc(p.dosage) + ' · ' : ''}${fmt(p.time)}</div>
+                    </div>
+                    <div class="pill-actions">
+                        <button class="btn-check ${t ? 'checked' : ''}" onclick="toggle('${p.id}')">${t ? '✓' : ''}</button>
+                        <button class="btn-delete" onclick="del('${p.id}')">✕</button>
+                    </div>
+                </div>`;
+            });
+            el.innerHTML = html;
+        }
+
+        function timePeriod(time) {
+            const h = parseInt(time);
+            return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
+        }
+
+        function fmt(time) {
+            const [h, m] = time.split(':').map(Number);
+            return `${h % 12 || 12}:${m.toString().padStart(2,'0')} ${h >= 12 ? 'PM' : 'AM'}`;
+        }
+
+        function esc(s) {
+            return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        }
+
+        // -- actions --
+        function toggle(id) {
+            taken[id] = !taken[id];
+            if (!taken[id]) delete taken[id];
+            saveTaken(taken);
+            render();
+        }
+
+        function del(id) {
+            pills = pills.filter(p => p.id !== id);
+            savePills(pills);
+            render();
+        }
+
+        function addPill() {
+            const name = document.getElementById('f-name').value.trim();
+            const dosage = document.getElementById('f-dosage').value.trim();
+            const time = document.getElementById('f-time').value;
+            if (!name || !time) { alert('Please fill in name and time.'); return; }
+            pills.push({ id: Date.now().toString(36), name, dosage, time });
+            savePills(pills);
+            closeModal();
+            render();
+        }
+
+        // -- modal --
+        function openModal() {
+            document.getElementById('overlay').classList.add('open');
+            setTimeout(() => document.getElementById('f-name').focus(), 100);
+            const now = new Date();
+            const h = now.getHours().toString().padStart(2,'0');
+            const m = now.getMinutes() < 30 ? '30' : '00';
+            const adjH = now.getMinutes() >= 30 ? ((now.getHours() + 1) % 24).toString().padStart(2,'0') : h;
+            document.getElementById('f-time').value = `${adjH}:${m}`;
+        }
+
+        function closeModal() {
+            document.getElementById('overlay').classList.remove('open');
+            ['f-name','f-dosage'].forEach(id => document.getElementById(id).value = '');
+        }
+
+        function overlayClick(e) { if (e.target === e.currentTarget) closeModal(); }
+
+        // -- notifications --
+        function askNotif() {
+            Notification.requestPermission().then(p => {
+                if (p === 'granted') document.getElementById('notif-bar').style.display = 'none';
+            });
+        }
+
+        function checkReminders() {
+            if (Notification.permission !== 'granted') return;
+            const now = new Date();
+            const cur = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+            const notified = JSON.parse(localStorage.getItem('notified_' + todayKey()) || '{}');
+            pills.forEach(p => {
+                if (p.time === cur && !notified[p.id] && !taken[p.id]) {
+                    new Notification('💊 Time to take your pill', {
+                        body: p.name + (p.dosage ? ' — ' + p.dosage : ''),
+                        tag: p.id
+                    });
+                    notified[p.id] = true;
+                    localStorage.setItem('notified_' + todayKey(), JSON.stringify(notified));
+                }
+            });
+        }
+
+        // -- init --
+        document.getElementById('hdr-date').textContent = new Date().toLocaleDateString('en-US', {
+            weekday: 'long', month: 'long', day: 'numeric'
+        });
+
+        if ('Notification' in window && Notification.permission === 'default') {
+            document.getElementById('notif-bar').style.display = 'flex';
+        }
+
+        render();
+        setInterval(checkReminders, 60000);
+        checkReminders();
+    </script>
+</body>
+</html>

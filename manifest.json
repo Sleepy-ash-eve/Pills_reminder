@@ -1,0 +1,16 @@
+{
+  "name": "Pills Reminder",
+  "short_name": "Pills",
+  "description": "Never forget your medication",
+  "start_url": "/pills_reminder/",
+  "display": "standalone",
+  "background_color": "#f5f5f5",
+  "theme_color": "#7c4dff",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f48a.png",
+      "sizes": "72x72",
+      "type": "image/png"
+    }
+  ]
+}
