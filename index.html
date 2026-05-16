@@ -389,8 +389,8 @@
                 if (period !== lastPeriod) { html += `<div class="section-label">${period}</div>`; lastPeriod = period; }
                 const t = taken[p.id];
 
-                const checkClass = today ? (t ? 'checked' : '') : ('readonly' + (t ? ' checked' : ''));
-                const checkHandler = today ? `onclick="toggle('${p.id}')"` : '';
+                const checkClass = t ? 'checked' : '';
+                const checkHandler = `onclick="toggle('${p.id}')"`;
                 const deleteBtn = today ? `<button class="btn-delete" onclick="del('${p.id}')">✕</button>` : '';
 
                 html += `
@@ -435,7 +435,6 @@
 
         // -- actions (today only) --
         function toggle(id) {
-            if (!isToday()) return;
             const taken = takenForDate(viewDate);
             taken[id] = !taken[id];
             if (!taken[id]) delete taken[id];
