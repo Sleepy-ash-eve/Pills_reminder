@@ -33,7 +33,7 @@
         header {
             background: var(--primary);
             color: white;
-            padding: 20px 16px 14px;
+            padding: 16px 16px 12px;
             position: sticky;
             top: 0;
             z-index: 10;
@@ -41,7 +41,57 @@
         }
 
         header h1 { font-size: 22px; font-weight: 700; }
-        header p { font-size: 13px; opacity: 0.85; margin-top: 3px; }
+
+        .day-nav {
+            display: flex;
+            align-items: center;
+            margin-top: 8px;
+            gap: 4px;
+        }
+
+        .day-nav button {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0;
+            transition: background 0.15s;
+        }
+
+        .day-nav button:disabled { opacity: 0.35; cursor: default; }
+        .day-nav button:not(:disabled):active { background: rgba(255,255,255,0.35); }
+
+        .day-nav .day-label {
+            flex: 1;
+            text-align: center;
+            font-size: 14px;
+            font-weight: 600;
+            opacity: 0.95;
+            line-height: 1.3;
+        }
+
+        .day-nav .day-label small {
+            display: block;
+            font-size: 11px;
+            font-weight: 400;
+            opacity: 0.8;
+            margin-top: 1px;
+        }
+
+        .past-banner {
+            background: #ede7f6;
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-size: 13px;
+            color: var(--primary);
+            font-weight: 600;
+            margin-bottom: 12px;
+            text-align: center;
+        }
 
         .container { max-width: 480px; margin: 0 auto; padding: 16px; }
 
@@ -86,8 +136,6 @@
 
         .pill-meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
 
-        .pill-time { font-size: 14px; font-weight: 700; color: var(--primary); white-space: nowrap; }
-
         .pill-actions { display: flex; gap: 8px; }
 
         .btn-check {
@@ -103,6 +151,8 @@
         }
 
         .btn-check.checked { background: var(--success); border-color: var(--success); color: white; }
+        .btn-check.readonly { cursor: default; border-color: #ccc; color: #ccc; }
+        .btn-check.readonly.checked { background: var(--success); border-color: var(--success); color: white; cursor: default; }
 
         .btn-delete {
             width: 38px; height: 38px;
@@ -138,12 +188,12 @@
             box-shadow: 0 4px 14px rgba(124,77,255,0.45);
             display: flex; align-items: center; justify-content: center;
             z-index: 100;
-            transition: transform 0.15s;
+            transition: transform 0.15s, opacity 0.2s;
         }
 
         .fab:active { transform: scale(0.9); }
+        .fab.hidden { opacity: 0; pointer-events: none; }
 
-        /* Modal */
         .overlay {
             display: none;
             position: fixed; inset: 0;
@@ -242,7 +292,11 @@
 <body>
     <header>
         <h1>💊 Pills Reminder</h1>
-        <p id="hdr-date"></p>
+        <div class="day-nav">
+            <button id="btn-prev" onclick="shiftDay(-1)">‹</button>
+            <div class="day-label" id="hdr-date"></div>
+            <button id="btn-next" onclick="shiftDay(1)">›</button>
+        </div>
     </header>
 
     <div class="container">
@@ -250,10 +304,11 @@
             <span>Enable notifications for reminders</span>
             <button onclick="askNotif()">Enable</button>
         </div>
+        <div id="past-banner" class="past-banner" style="display:none">Viewing past day — read only</div>
         <div id="list"></div>
     </div>
 
-    <button class="fab" onclick="openModal()">+</button>
+    <button class="fab" id="fab" onclick="openModal()">+</button>
 
     <div class="overlay" id="overlay" onclick="overlayClick(event)">
         <div class="modal">
@@ -276,29 +331,68 @@
     </div>
 
     <script>
-        // -- storage helpers --
-        function todayKey() { return new Date().toISOString().slice(0, 10); }
-        function loadPills() { return JSON.parse(localStorage.getItem('pills') || '[]'); }
-        function loadTaken() { return JSON.parse(localStorage.getItem('taken_' + todayKey()) || '{}'); }
-        function savePills(p) { localStorage.setItem('pills', JSON.stringify(p)); }
-        function saveTaken(t) { localStorage.setItem('taken_' + todayKey(), JSON.stringify(t)); }
+        // -- date helpers --
+        function dateKey(d) { return d.toISOString().slice(0, 10); }
+        function todayKey() { return dateKey(new Date()); }
 
-        let pills = loadPills();
-        let taken = loadTaken();
+        function offsetDate(d, days) {
+            const r = new Date(d);
+            r.setDate(r.getDate() + days);
+            return r;
+        }
+
+        // -- state --
+        let pills = JSON.parse(localStorage.getItem('pills') || '[]');
+        let viewDate = new Date();
+        viewDate.setHours(0,0,0,0);
+
+        function isToday() { return dateKey(viewDate) === todayKey(); }
+
+        function takenForDate(d) {
+            return JSON.parse(localStorage.getItem('taken_' + dateKey(d)) || '{}');
+        }
+
+        function saveTakenForDate(d, t) {
+            localStorage.setItem('taken_' + dateKey(d), JSON.stringify(t));
+        }
 
         // -- render --
         function render() {
+            const today = isToday();
+            const taken = takenForDate(viewDate);
+
+            // header
+            const label = document.getElementById('hdr-date');
+            if (today) {
+                label.innerHTML = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+            } else {
+                const diff = Math.round((new Date().setHours(0,0,0,0) - viewDate) / 86400000);
+                const sub = diff === 1 ? 'Yesterday' : `${diff} days ago`;
+                label.innerHTML = `${viewDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}<small>${sub}</small>`;
+            }
+
+            document.getElementById('btn-next').disabled = today;
+            document.getElementById('past-banner').style.display = today ? 'none' : 'block';
+            document.getElementById('fab').classList.toggle('hidden', !today);
+
             const el = document.getElementById('list');
             if (!pills.length) {
                 el.innerHTML = `<div class="empty"><div class="icon">💊</div><p>No pills yet.<br>Tap + to add your first reminder.</p></div>`;
                 return;
             }
+
             const sorted = [...pills].sort((a, b) => a.time.localeCompare(b.time));
             let html = '', lastPeriod = '';
+
             sorted.forEach(p => {
                 const period = timePeriod(p.time);
                 if (period !== lastPeriod) { html += `<div class="section-label">${period}</div>`; lastPeriod = period; }
                 const t = taken[p.id];
+
+                const checkClass = today ? (t ? 'checked' : '') : ('readonly' + (t ? ' checked' : ''));
+                const checkHandler = today ? `onclick="toggle('${p.id}')"` : '';
+                const deleteBtn = today ? `<button class="btn-delete" onclick="del('${p.id}')">✕</button>` : '';
+
                 html += `
                 <div class="pill-card ${t ? 'taken' : ''}">
                     <div class="pill-icon">💊</div>
@@ -307,12 +401,22 @@
                         <div class="pill-meta">${p.dosage ? esc(p.dosage) + ' · ' : ''}${fmt(p.time)}</div>
                     </div>
                     <div class="pill-actions">
-                        <button class="btn-check ${t ? 'checked' : ''}" onclick="toggle('${p.id}')">${t ? '✓' : ''}</button>
-                        <button class="btn-delete" onclick="del('${p.id}')">✕</button>
+                        <button class="btn-check ${checkClass}" ${checkHandler}>${t ? '✓' : ''}</button>
+                        ${deleteBtn}
                     </div>
                 </div>`;
             });
+
             el.innerHTML = html;
+        }
+
+        function shiftDay(delta) {
+            const next = offsetDate(viewDate, delta);
+            next.setHours(0,0,0,0);
+            const today = new Date(); today.setHours(0,0,0,0);
+            if (next > today) return;
+            viewDate = next;
+            render();
         }
 
         function timePeriod(time) {
@@ -329,17 +433,20 @@
             return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
         }
 
-        // -- actions --
+        // -- actions (today only) --
         function toggle(id) {
+            if (!isToday()) return;
+            const taken = takenForDate(viewDate);
             taken[id] = !taken[id];
             if (!taken[id]) delete taken[id];
-            saveTaken(taken);
+            saveTakenForDate(viewDate, taken);
             render();
         }
 
         function del(id) {
+            if (!isToday()) return;
             pills = pills.filter(p => p.id !== id);
-            savePills(pills);
+            localStorage.setItem('pills', JSON.stringify(pills));
             render();
         }
 
@@ -349,7 +456,7 @@
             const time = document.getElementById('f-time').value;
             if (!name || !time) { alert('Please fill in name and time.'); return; }
             pills.push({ id: Date.now().toString(36), name, dosage, time });
-            savePills(pills);
+            localStorage.setItem('pills', JSON.stringify(pills));
             closeModal();
             render();
         }
@@ -359,10 +466,9 @@
             document.getElementById('overlay').classList.add('open');
             setTimeout(() => document.getElementById('f-name').focus(), 100);
             const now = new Date();
-            const h = now.getHours().toString().padStart(2,'0');
             const m = now.getMinutes() < 30 ? '30' : '00';
-            const adjH = now.getMinutes() >= 30 ? ((now.getHours() + 1) % 24).toString().padStart(2,'0') : h;
-            document.getElementById('f-time').value = `${adjH}:${m}`;
+            const adjH = now.getMinutes() >= 30 ? ((now.getHours() + 1) % 24) : now.getHours();
+            document.getElementById('f-time').value = `${adjH.toString().padStart(2,'0')}:${m}`;
         }
 
         function closeModal() {
@@ -384,6 +490,7 @@
             const now = new Date();
             const cur = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
             const notified = JSON.parse(localStorage.getItem('notified_' + todayKey()) || '{}');
+            const taken = takenForDate(new Date());
             pills.forEach(p => {
                 if (p.time === cur && !notified[p.id] && !taken[p.id]) {
                     new Notification('💊 Time to take your pill', {
@@ -397,10 +504,6 @@
         }
 
         // -- init --
-        document.getElementById('hdr-date').textContent = new Date().toLocaleDateString('en-US', {
-            weekday: 'long', month: 'long', day: 'numeric'
-        });
-
         if ('Notification' in window && Notification.permission === 'default') {
             document.getElementById('notif-bar').style.display = 'flex';
         }
